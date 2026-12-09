@@ -5,10 +5,28 @@ from datetime import datetime, timedelta
 import pymysql
 from airflow.decorators import dag, task
 
+from airflow.utils.email import send_email
+
 from generator import COLUMNS, generate_rows, write_csv
 
 DATA_DIR = "/opt/airflow/data"
 ROWS_PER_BATCH = int(os.getenv("ROWS_PER_BATCH", "500"))
+
+ALERT_EMAIL = os.getenv("ALERT_EMAIL")
+
+
+def notify_success(context):
+    ti = context["ti"]
+    batch_id = context["ts_nodash"]
+    rows = ti.xcom_pull(task_ids="verify_load")
+    subject = "Pipeline succeeded: batch " + batch_id
+    body = (
+        "<p>The financial data pipeline finished successfully.</p>"
+        "<p>Batch: " + batch_id + "<br>"
+        "Rows loaded and verified: " + str(rows) + "</p>"
+    )
+    send_email(to=ALERT_EMAIL, subject=subject, html_content=body)
+
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS transactions (
@@ -89,7 +107,7 @@ def financial_data_pipeline():
 
         return {"batch_id": info["batch_id"], "rows_loaded": len(rows)}
 
-    @task
+    @task(on_success_callback=notify_success)
     def verify_load(result):
         conn = get_connection()
         try:
