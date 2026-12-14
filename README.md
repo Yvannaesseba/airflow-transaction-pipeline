@@ -21,19 +21,29 @@ When `verify_load` succeeds, Airflow sends an email with the batch ID and row co
 ```mermaid
 %%{init: {'theme': 'neutral'}}%%
 flowchart TD
-    subgraph Airflow["Airflow DAG · every 5 minutes"]
-        GEN[generate_data<br/>500 rows to CSV] --> LOAD[load_to_mysql<br/>delete batch, insert, commit] --> VER[verify_load<br/>check row count]
+    subgraph Docker["Docker Compose"]
+        subgraph Airflow["Apache Airflow · Every 5 minutes"]
+            GEN["generate_data<br/>Generate 500 transactions"]
+            LOAD["load_to_mysql<br/>Delete batch, insert, commit"]
+            VER["verify_load<br/>Validate row count"]
+            GEN -->|then| LOAD -->|then| VER
+        end
+
+        GEN --> CSV[("CSV files")]
+        CSV --> LOAD
+
+        LOAD --> DB[("MySQL<br/>Financial transactions")]
+        VER -. Verify count .-> DB
+
+        Airflow -. Metadata .-> PG[("PostgreSQL<br/>Airflow metadata")]
+
+        DB -->|Query metrics| GRAF["Grafana"]
+        PMA["phpMyAdmin"] -->|Browse data| DB
     end
-    LOAD --> DB[(MySQL)]
-    VER -. checks .-> DB
-    VER -->|success| MAIL1[Email: batch loaded]
-    DB --> GRAF[Grafana dashboard]
-    GRAF -->|no new batch for 15 min| MAIL2[Email: freshness alert]
+
+    VER -->|Success| MAIL1["Email: Batch loaded"]
+    GRAF -->|No new batch for 15 min| MAIL2["Email: Freshness alert"]
 ```
-
-Postgres stores Airflow's own run history, and phpMyAdmin is used to browse the data. All services run in Docker Compose.
-
-All services run in Docker Compose and reach each other by service name (the DAG connects to `mysql:3306`).
 
 ## Tech stack
 
@@ -59,7 +69,7 @@ Python 3.11 · Apache Airflow 2.10.5 · MySQL 8.0 · PostgreSQL 15 (Airflow meta
 Requirements: Docker Desktop with at least 4 GB of memory.
 
 ```bash
-cp .env.example .env        # then edit .env with your own values
+cp .env.example .env      
 docker compose build
 docker compose up airflow-init
 docker compose up -d
@@ -94,4 +104,4 @@ docker compose up -d
 
 ## Credits
 
-Built during the Amdari Data & Cloud Engineering internship, following the instructor's project handbook. The email notifications and Grafana monitoring were added as an extension.
+Built during the Amdari Data & Cloud Engineering internship, as a guided and supervised project.
